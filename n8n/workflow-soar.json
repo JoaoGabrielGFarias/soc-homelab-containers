@@ -3,24 +3,36 @@
   "nodes": [
     {
       "parameters": {
-        "httpMethod": "POST",
-        "path": "wazuh-alerta",
-        "authentication": "headerAuth",
-        "options": {}
+        "jsCode": "// Código do nó \"Classificar severidade\" (n8n, Code node, JavaScript).\n// Mantido aqui também para revisão e versionamento.\n\nconst alerta = $('Webhook').first().json.body || {};\nconst ip     = alerta.data?.srcip || null;\nconst nivel  = alerta.rule?.level ?? 0;\n\n// Sem IP de origem, o fluxo pula a consulta (nó IF) e chega aqui com os dados do Webhook.\nconst resp  = ip ? $input.first().json : {};\nconst intel = resp.data || null;           // null = AbuseIPDB falhou ou não foi consultado\n\n// Evita que um \"@everyone\" vindo de um campo do alerta notifique o servidor do Discord.\nconst limpa = (v) => String(v ?? 'n/d').replace(/@/g, '@​');\n\nlet score = null, contexto;\nif (!ip) {\n  contexto = 'ℹ️ Alerta sem IP de origem: reputação não consultada';\n} else if (!intel) {\n  const codigo = (resp.error?.message || '').match(/^\\d{3}/)?.[0] || '?';\n  contexto = `⚠️ Reputação indisponível (AbuseIPDB falhou: HTTP ${codigo}, ver aba Executions)`;\n} else if (intel.isPublic === false) {\n  contexto = '🏠 IP interno, sem reputação pública: investigar o host de origem';\n} else {\n  score = intel.abuseConfidenceScore;\n  const tor = intel.isTor ? ' (nó de saída Tor)' : '';\n  contexto = `${limpa(intel.countryCode)}, ${limpa(intel.isp)}${tor} | AbuseIPDB ${score}/100, ${intel.totalReports} denúncias`;\n}\n\n// Severidade: a pior evidência manda. Sem score, decide só pelo nível da regra.\nlet sev = 'BAIXA', emoji = '🟢';\nif ((score ?? 0) >= 75 || nivel >= 12)      { sev = 'ALTA';  emoji = '🔴'; }\nelse if ((score ?? 0) >= 25 || nivel >= 8)  { sev = 'MÉDIA'; emoji = '🟠'; }\n\nconst mitre   = (alerta.rule?.mitre?.id || []).join(', ') || 'n/d';\nconst horario = new Date(alerta.timestamp || Date.now())\n  .toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });\n\nconst msg =\n`${emoji} **Alerta ${sev}**: ${limpa(alerta.rule?.description)}\n**Regra:** ${limpa(alerta.rule?.id)} (nível ${nivel}) | **MITRE:** ${limpa(mitre)}\n**Agente:** ${limpa(alerta.agent?.name)} (${limpa(alerta.agent?.ip)})\n**IP de origem:** ${limpa(ip)}\n**Contexto:** ${contexto}\n**Horário:** ${horario}`;\n\nreturn [{ json: { severidade: sev, score, mensagem: msg } }];\n"
       },
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2.2,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        0,
+        672,
         0
       ],
-      "id": "765aaa17-05e8-4496-9698-7a2dbc67d920",
-      "name": "Webhook",
-      "webhookId": "b1793b0b-0196-4d07-b47c-55c37b73b3e4",
+      "id": "fe5155e7-1a57-448b-addc-8e391b18ea99",
+      "name": "Classificar severidade"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "={{ $json.mensagem }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "7c6f7ddf-f6fa-4b40-94c0-a9bd886e42b0",
+      "name": "Discord",
+      "webhookId": "540a3125-fb26-4740-91de-6c18aeea1d40",
       "credentials": {
-        "httpHeaderAuth": {
-          "id": "W1VrfqLSBMNCyGwB",
-          "name": "Header Auth account 2"
+        "discordWebhookApi": {
+          "id": "ix4x9juzIm8sMQLS",
+          "name": "Discord Webhook account"
         }
       }
     },
@@ -56,11 +68,11 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        224,
-        0
+        464,
+        -128
       ],
       "id": "5853312f-f60f-41f2-8974-92579699a72a",
-      "name": "HTTP Request",
+      "name": "AbuseIPDB",
       "retryOnFail": true,
       "maxTries": 2,
       "credentials": {
@@ -73,54 +85,92 @@
     },
     {
       "parameters": {
-        "jsCode": "const alerta = $('Webhook').first().json.body;\nconst resp   = $input.first().json;\nconst intel  = resp.data || null;          // null = AbuseIPDB falhou\nconst nivel  = alerta.rule?.level ?? 0;\nconst ip     = alerta.data?.srcip || 'n/d';\n\nlet score = null, contexto;\nif (!intel) {\n  const erro = (resp.error?.message || 'erro desconhecido').slice(0, 60);\n  contexto = `⚠️ Reputação indisponível (AbuseIPDB falhou: ${erro})`;\n} else if (intel.isPublic === false) {\n  contexto = '🏠 IP interno, sem reputação pública: investigar o host de origem';\n} else {\n  score = intel.abuseConfidenceScore;\n  const tor = intel.isTor ? ' (nó de saída Tor)' : '';\n  contexto = `${intel.countryCode}, ${intel.isp}${tor} | AbuseIPDB ${score}/100, ${intel.totalReports} denúncias`;\n}\n\n// Severidade: a pior evidência manda. Sem score, decide só pelo nível da regra.\nlet sev = 'BAIXA', emoji = '🟢';\nif ((score ?? 0) >= 75 || nivel >= 12)      { sev = 'ALTA';  emoji = '🔴'; }\nelse if ((score ?? 0) >= 25 || nivel >= 8)  { sev = 'MÉDIA'; emoji = '🟠'; }\n\nconst mitre   = (alerta.rule?.mitre?.id || []).join(', ') || 'n/d';\nconst horario = new Date(alerta.timestamp || Date.now())\n  .toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });\n\nconst msg =\n`${emoji} **Alerta ${sev}**: ${alerta.rule?.description || 'sem descrição'}\n**Regra:** ${alerta.rule?.id || 'n/d'} (nível ${nivel}) | **MITRE:** ${mitre}\n**Agente:** ${alerta.agent?.name || 'n/d'} (${alerta.agent?.ip || 'n/d'})\n**IP de origem:** ${ip}\n**Contexto:** ${contexto}\n**Horário:** ${horario}`;\n\nreturn [{ json: { severidade: sev, score, mensagem: msg } }];"
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e7724df9-0477-4967-88bf-7c2f01c26e77",
+              "leftValue": "={{ $json.body.data.srcip }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
       "position": [
-        448,
+        224,
         0
       ],
-      "id": "fe5155e7-1a57-448b-addc-8e391b18ea99",
-      "name": "Classificar severidade"
+      "id": "293b41f8-2377-432b-a4b8-75b769967343",
+      "name": "If"
     },
     {
       "parameters": {
-        "authentication": "webhook",
-        "content": "={{ $json.mensagem }}",
+        "respondWith": "json",
+        "responseBody": "{\"severidade\": \"{{ $('Classificar severidade').first().json.severidade }}\"}",
         "options": {}
       },
-      "type": "n8n-nodes-base.discord",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
       "position": [
-        672,
+        1120,
         0
       ],
-      "id": "7c6f7ddf-f6fa-4b40-94c0-a9bd886e42b0",
-      "name": "Discord",
-      "webhookId": "540a3125-fb26-4740-91de-6c18aeea1d40",
+      "id": "275dacd6-41d1-476b-8355-8fc5bacaeada",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wazuh-alerta",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "765aaa17-05e8-4496-9698-7a2dbc67d920",
+      "name": "Webhook",
+      "webhookId": "b1793b0b-0196-4d07-b47c-55c37b73b3e4",
       "credentials": {
-        "discordWebhookApi": {
-          "id": "ix4x9juzIm8sMQLS",
-          "name": "Discord Webhook account"
+        "httpHeaderAuth": {
+          "id": "W1VrfqLSBMNCyGwB",
+          "name": "Header Auth account 2"
         }
       }
     }
   ],
   "pinData": {},
   "connections": {
-    "Webhook": {
+    "Classificar severidade": {
       "main": [
         [
           {
-            "node": "HTTP Request",
+            "node": "Discord",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "HTTP Request": {
+    "AbuseIPDB": {
       "main": [
         [
           {
@@ -131,11 +181,40 @@
         ]
       ]
     },
-    "Classificar severidade": {
+    "If": {
       "main": [
         [
           {
-            "node": "Discord",
+            "node": "AbuseIPDB",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classificar severidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discord": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
             "type": "main",
             "index": 0
           }
@@ -148,7 +227,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "16ecb432-34e1-4567-b554-9507fd9cfe4c",
+  "versionId": "b498ef79-2bb1-4fc1-b886-a442a83fa39a",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "66d78bfea12a99dda71fe36823b89d7b65a6fbe6c26e9c0493c30904f0ca104b"

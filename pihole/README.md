@@ -7,7 +7,7 @@ comunicação de malware com o servidor de comando e controle (C2).
 
 ## Como subir
 ```bash
-cp .env.example .env && chmod 600 .env   # defina a senha do painel
+cp .env.example .env && chmod 600 .env   # defina senha, IP do host e versão da imagem
 docker compose up -d
 dig @IP_DO_HOST doubleclick.net +short    # esperado: 0.0.0.0
 ```
@@ -17,7 +17,7 @@ Painel: `http://IP_DO_HOST:8080/admin`
 
 | Decisão | Por quê |
 |---|---|
-| Porta 53 presa ao IP da placa (`192.168.18.99:53`), não em `0.0.0.0` | No Fedora, o `systemd-resolved` já ocupa a porta 53 em `127.0.0.53` e `127.0.0.54`. Como uma porta pertence a um par IP:porta, os dois convivem sem desligar nada. |
+| Porta 53 presa ao IP da placa (`PIHOLE_IP` no `.env`), não em `0.0.0.0` | No Fedora, o `systemd-resolved` já ocupa a porta 53 em `127.0.0.53` e `127.0.0.54`. Como uma porta pertence a um par IP:porta, os dois convivem sem desligar nada. |
 | Volume com `:Z` | O SELinux bloqueia o container de escrever em pastas do host. O `:Z` aplica o rótulo certo. |
 | `dns:` próprio no container | Evita dependência circular: o host usa o Pi-hole, e o Pi-hole não pode depender do host para resolver nomes no boot. |
 | `FTLCONF_dns_listeningMode: all` | Na rede bridge do Docker, as consultas chegam de um IP que o Pi-hole não considera local. |
@@ -26,7 +26,7 @@ Painel: `http://IP_DO_HOST:8080/admin`
 ## Problemas encontrados e como resolvi
 
 1. **O Pi-hole não subia após reboot** (`Exited (128)`).
-   Causa: o Docker tentava ocupar `192.168.18.99:53` antes de a placa receber esse IP.
+   Causa: o Docker tentava ocupar `IP_DO_HOST:53` antes de a placa receber esse IP.
    Solução: `net.ipv4.ip_nonlocal_bind = 1` em `/etc/sysctl.d/`, que permite ocupar a porta antes de o IP existir.
 
 2. **O DNS "escapava" do Pi-hole pelo IPv6.**
