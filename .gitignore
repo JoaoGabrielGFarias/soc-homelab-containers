@@ -1,0 +1,12 @@
+# Segredos: nunca versionar
+.env
+.wazuh-token
+*.token
+
+# Dados gerados pelos containers
+pihole/etc-pihole/
+
+# Lixo comum
+*.log
+*.bak
+.DS_Store
