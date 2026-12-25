@@ -40,6 +40,6 @@ Serviços do meu laboratório pessoal de segurança, rodando em Docker no Fedora
     └── README.md
 ```
 
-Relacionado: [lab de detecção com Wazuh, Sysmon e Suricata](https://github.com/JoaoGabrielGFarias/NOME_DO_REPO).
+Relacionado: [lab de detecção com Wazuh, Sysmon e Suricata](https://github.com/JoaoGabrielGFarias/soc-lab-wazuh).
 
 Licença: [MIT](LICENSE).
